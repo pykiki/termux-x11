@@ -86,8 +86,10 @@ Description: $pkgDescription
 """
         def chmodLoader = "chmod 400 /$prefix/libexec/termux-x11/loader.apk"
 
-        def controlTarGz = new ByteArrayOutputStream()
-        new TarArchiveOutputStream(new GzipCompressorOutputStream(controlTarGz)).withCloseable { tar ->
+        // xz, not gzip: apt 3 reads only zst, xz and lzma control members and fails
+        // with "could not locate member control.tar{.zst,.xz,.lzma,}" on a gzip one.
+        def controlTarXz = new ByteArrayOutputStream()
+        new TarArchiveOutputStream(new XZCompressorOutputStream(controlTarXz)).withCloseable { tar ->
             addEntry(tar, '.', null, dirMode)
             addEntry(tar, './control', controlText.bytes, fileMode)
             addEntry(tar, './postinst', "#!/$prefix/bin/sh\n$chmodLoader\n".bytes, execMode)
@@ -103,7 +105,7 @@ Description: $pkgDescription
 
         outputDir.mkdirs()
         new ArArchiveOutputStream(new FileOutputStream(debFile)).withCloseable { ar ->
-            ['debian-binary': '2.0\n'.bytes, 'control.tar.gz': controlTarGz.toByteArray(),
+            ['debian-binary': '2.0\n'.bytes, 'control.tar.xz': controlTarXz.toByteArray(),
              'data.tar.xz'  : dataTarXz.toByteArray()].each { name, data ->
                 ar.putArchiveEntry(new ArArchiveEntry(name, data.length, uid, gid, fileMode, time))
                 ar.write(data)
