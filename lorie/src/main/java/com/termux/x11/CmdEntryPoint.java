@@ -123,10 +123,44 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
     // In some cases Android Activity part can not connect opened port.
     // In this case opened port works like a lock file.
     private void sendBroadcastDelayed() {
-        if (!connected())
-            sendBroadcast(intent);
+        if (!connected()) {
+            try {
+                sendBroadcast(intent);
+            } catch (RuntimeException e) {
+                // Thrown out of the looper this would end the timer for good, and
+                // a framework restart leaves every cached proxy dead: start over.
+                Log.e("Broadcast", "Broadcast failed, dropping the cached system services:", e);
+                // logcat ages out and this is what says the fix worked; the
+                // server's own log is still readable tomorrow.
+                System.err.println("Broadcast failed, dropping the cached system services");
+                forgetSystemServices();
+            }
+        }
 
         handler.postDelayed(this::sendBroadcastDelayed, 1000);
+    }
+
+    // system_server can restart under this process; ActivityThread and
+    // ActivityManager keep proxies to the old one, which throw DeadObjectException.
+    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "BlockedPrivateApi"})
+    private static void forgetSystemServices() {
+        try {
+            java.lang.reflect.Field pm = android.app.ActivityThread.class.getDeclaredField("sPackageManager");
+            pm.setAccessible(true);
+            pm.set(null, null);
+        } catch (Exception e) {
+            Log.w("Broadcast", "Could not drop the package manager proxy:", e);
+        }
+        try {
+            java.lang.reflect.Field s = android.app.ActivityManager.class.getDeclaredField("IActivityManagerSingleton");
+            s.setAccessible(true);
+            Object singleton = s.get(null);
+            java.lang.reflect.Field instance = Class.forName("android.util.Singleton").getDeclaredField("mInstance");
+            instance.setAccessible(true);
+            instance.set(singleton, null);
+        } catch (Exception e) {
+            Log.w("Broadcast", "Could not drop the activity manager proxy:", e);
+        }
     }
 
     void spawnListeningThread() {
