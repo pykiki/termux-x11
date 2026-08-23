@@ -32,6 +32,7 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
     static final Handler handler;
     public static Context ctx;
     private final Intent intent = createIntent();
+    private long lastBroadcastAt;
 
     /**
      * Command-line entry point.
@@ -70,6 +71,14 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
     }
 
     private void sendBroadcast() {
+        // Called from the listening thread for every knock on the port. The app
+        // knocks every 250 ms while it waits, from every retry it has in flight.
+        synchronized (this) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastBroadcastAt < 250)
+                return;
+            lastBroadcastAt = now;
+        }
         sendBroadcast(intent);
     }
 
