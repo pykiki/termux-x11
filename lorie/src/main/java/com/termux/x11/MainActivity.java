@@ -128,7 +128,11 @@ public class MainActivity extends AppCompatActivity {
                 Log.e("MainActivity", "Something went wrong while we extracted connection details from binder.", e);
             }
         } else if (ACTION_STOP.equals(intent.getAction())) {
-            finishAffinity();
+            // Not finishAffinity(): it leaves the app up where the process is
+            // kept alive for multi-display. Not a process kill either - an app
+            // that dies that way cannot be started again by am start, only by
+            // the launcher, which strands anyone driving this over a shell.
+            finishAndRemoveTask();
         } else if (ACTION_PREFERENCES_CHANGED.equals(intent.getAction())) {
             Log.d("MainActivity", "preference: " + intent.getStringExtra("key"));
             if (!"additionalKbdVisible".equals(intent.getStringExtra("key")))
